@@ -1,6 +1,6 @@
 /* tslint:disable */
 /* eslint-disable */
-// Generated using typescript-generator version 3.2.1263 on 2026-11-24 16:10:00.
+// Generated using typescript-generator version 3.2.1263 on 2026-12-01 14:41:39.
 
 export interface ViewTableLocations {
     locationId: number;
@@ -13,6 +13,7 @@ export interface ViewTableLocations {
     locationLongitude: number;
     locationElevation: number;
     locationCoordinateUncertainty: number;
+    isPrecise: boolean;
     countryId: number;
     countryName: string;
     countryCode2: string;
@@ -817,6 +818,8 @@ export interface Countries {
     countryCode2: string;
     countryCode3: string;
     countryName: string;
+    latitudeCenter: number;
+    longitudeCenter: number;
     createdOn: Date;
     updatedOn: Date;
 }
@@ -2395,9 +2398,9 @@ export interface Exif {
     userComment: string;
     whiteBalance: string;
     whiteBalanceMode: string;
-    fnumber: string;
-    yresolution: string;
     xresolution: string;
+    yresolution: string;
+    fnumber: string;
 }
 
 export interface ExportJobDetails {
@@ -2407,10 +2410,10 @@ export interface ExportJobDetails {
     fileHeaders: string;
     binningConfig: BinningConfig;
     exportParams: string[];
+    ygroupIds: number[];
+    xgroupIds: number[];
     xids: number[];
     yids: number[];
-    xgroupIds: number[];
-    ygroupIds: number[];
 }
 
 export interface GermplasmInstitution {
@@ -2598,24 +2601,24 @@ export interface JsonElement {
     asLong: number;
     asBoolean: boolean;
     asString: string;
-    asByte: number;
-    asFloat: number;
-    asShort: number;
-    jsonNull: boolean;
-    jsonArray: boolean;
-    jsonPrimitive: boolean;
-    asJsonPrimitive: JsonPrimitive;
-    asBigInteger: number;
-    asJsonArray: JsonArray;
-    asNumber: number;
-    jsonObject: boolean;
-    asJsonNull: JsonNull;
-    asJsonObject: JsonObject;
     /**
      * @deprecated
      */
     asCharacter: string;
+    jsonPrimitive: boolean;
     asBigDecimal: number;
+    jsonArray: boolean;
+    asJsonPrimitive: JsonPrimitive;
+    asNumber: number;
+    jsonObject: boolean;
+    asJsonObject: JsonObject;
+    asJsonArray: JsonArray;
+    asJsonNull: JsonNull;
+    asBigInteger: number;
+    asShort: number;
+    asFloat: number;
+    jsonNull: boolean;
+    asByte: number;
 }
 
 export interface LevelCount {
@@ -2645,15 +2648,15 @@ export interface JsonPrimitive extends JsonElement {
     string: boolean;
 }
 
+export interface JsonObject extends JsonElement {
+    empty: boolean;
+}
+
 export interface JsonArray extends JsonElement, Iterable<JsonElement> {
     empty: boolean;
 }
 
 export interface JsonNull extends JsonElement {
-}
-
-export interface JsonObject extends JsonElement {
-    empty: boolean;
 }
 
 export interface Cloneable {

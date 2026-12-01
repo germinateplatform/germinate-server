@@ -357,6 +357,7 @@ public class GenotypeExporter
 						}
 						finally
 						{
+							// 1
 							latch.countDown();
 						}
 					});
@@ -364,6 +365,7 @@ public class GenotypeExporter
 				else
 				{
 					// Otherwise, count down
+					// 1
 					latch.countDown();
 				}
 
@@ -374,10 +376,12 @@ public class GenotypeExporter
 				}
 				else
 				{
+					// 2
 					latch.countDown();
 				}
 
 				// Start copying the files into the zip
+				// 3
 				zipUp(fs, false, includeFlatText);
 			}
 			else
@@ -392,10 +396,12 @@ public class GenotypeExporter
 				}
 				else
 				{
+					// 2
 					latch.countDown();
 				}
 
 				// Start copying the files into the zip, don't zip the flat file yet, the flapjack task needs to generate it first
+				// 3
 				zipUp(fs, false, includeFlatText);
 			}
 
@@ -452,6 +458,7 @@ public class GenotypeExporter
 			}
 			finally
 			{
+				// 3
 				latch.countDown();
 			}
 		});
@@ -488,6 +495,7 @@ public class GenotypeExporter
 			}
 			finally
 			{
+				// 1
 				latch.countDown();
 			}
 		});
