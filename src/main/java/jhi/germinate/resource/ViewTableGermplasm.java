@@ -38,6 +38,7 @@ public class ViewTableGermplasm
 	private String                 location;
 	private BigDecimal             latitude;
 	private BigDecimal             longitude;
+	private Boolean                isPrecise;
 	private BigDecimal             elevation;
 	private String                 countryName;
 	private String                 countryCode;

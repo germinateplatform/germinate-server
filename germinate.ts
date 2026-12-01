@@ -1,6 +1,6 @@
 /* tslint:disable */
 /* eslint-disable */
-// Generated using typescript-generator version 3.2.1263 on 2026-12-01 14:41:39.
+// Generated using typescript-generator version 3.2.1263 on 2026-12-01 16:07:38.
 
 export interface ViewTableLocations {
     locationId: number;
@@ -645,6 +645,7 @@ export interface ViewTableGermplasm {
     location: string;
     latitude: number;
     longitude: number;
+    isPrecise: boolean;
     elevation: number;
     countryName: string;
     countryCode: string;
@@ -2410,8 +2411,8 @@ export interface ExportJobDetails {
     fileHeaders: string;
     binningConfig: BinningConfig;
     exportParams: string[];
-    ygroupIds: number[];
     xgroupIds: number[];
+    ygroupIds: number[];
     xids: number[];
     yids: number[];
 }
@@ -2601,24 +2602,24 @@ export interface JsonElement {
     asLong: number;
     asBoolean: boolean;
     asString: string;
+    asShort: number;
+    jsonNull: boolean;
+    asFloat: number;
+    asByte: number;
+    asBigInteger: number;
+    asNumber: number;
     /**
      * @deprecated
      */
     asCharacter: string;
-    jsonPrimitive: boolean;
-    asBigDecimal: number;
-    jsonArray: boolean;
-    asJsonPrimitive: JsonPrimitive;
-    asNumber: number;
-    jsonObject: boolean;
-    asJsonObject: JsonObject;
-    asJsonArray: JsonArray;
     asJsonNull: JsonNull;
-    asBigInteger: number;
-    asShort: number;
-    asFloat: number;
-    jsonNull: boolean;
-    asByte: number;
+    asJsonArray: JsonArray;
+    jsonPrimitive: boolean;
+    jsonObject: boolean;
+    jsonArray: boolean;
+    asJsonObject: JsonObject;
+    asBigDecimal: number;
+    asJsonPrimitive: JsonPrimitive;
 }
 
 export interface LevelCount {
@@ -2642,21 +2643,21 @@ export interface SgonePojo {
 export interface Data {
 }
 
-export interface JsonPrimitive extends JsonElement {
-    number: boolean;
-    boolean: boolean;
-    string: boolean;
-}
-
-export interface JsonObject extends JsonElement {
-    empty: boolean;
+export interface JsonNull extends JsonElement {
 }
 
 export interface JsonArray extends JsonElement, Iterable<JsonElement> {
     empty: boolean;
 }
 
-export interface JsonNull extends JsonElement {
+export interface JsonObject extends JsonElement {
+    empty: boolean;
+}
+
+export interface JsonPrimitive extends JsonElement {
+    string: boolean;
+    number: boolean;
+    boolean: boolean;
 }
 
 export interface Cloneable {

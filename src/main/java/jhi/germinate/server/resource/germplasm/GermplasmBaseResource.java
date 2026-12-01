@@ -52,6 +52,7 @@ public class GermplasmBaseResource extends ExportResource
 	public static String LOCATION_ID                      = "location_id";
 	public static String LOCATION                         = "location";
 	public static String LATITUDE                         = "latitude";
+	public static String IS_PRECISE                       = "is_precise";
 	public static String LONGITUDE                        = "longitude";
 	public static String ELEVATION                        = "elevation";
 	public static String COUNTRY_NAME                     = "country_name";
@@ -136,8 +137,9 @@ public class GermplasmBaseResource extends ExportResource
 				institutions.as(INSTITUTIONS_FIELD),
 				LOCATIONS.ID.as(LOCATION_ID),
 				LOCATIONS.SITE_NAME.as(LOCATION),
-				LOCATIONS.LATITUDE.as(LATITUDE),
-				LOCATIONS.LONGITUDE.as(LONGITUDE),
+				DSL.coalesce(LOCATIONS.LATITUDE, COUNTRIES.LATITUDE_CENTER).as(LATITUDE),
+				DSL.coalesce(LOCATIONS.LONGITUDE, COUNTRIES.LONGITUDE_CENTER).as(LONGITUDE),
+				LOCATIONS.LATITUDE.isNotNull().and(LOCATIONS.LONGITUDE.isNotNull()).as(IS_PRECISE),
 				LOCATIONS.ELEVATION.as(ELEVATION),
 				COUNTRIES.COUNTRY_NAME.as(COUNTRY_NAME),
 				COUNTRIES.COUNTRY_CODE2.as(COUNTRY_CODE),
@@ -234,8 +236,9 @@ public class GermplasmBaseResource extends ExportResource
 					institutions.as(INSTITUTIONS_FIELD),
 					LOCATIONS.ID.as(LOCATION_ID),
 					LOCATIONS.SITE_NAME.as(LOCATION),
-					LOCATIONS.LATITUDE.as(LATITUDE),
-					LOCATIONS.LONGITUDE.as(LONGITUDE),
+					DSL.coalesce(LOCATIONS.LATITUDE, COUNTRIES.LATITUDE_CENTER).as(LATITUDE),
+					DSL.coalesce(LOCATIONS.LONGITUDE, COUNTRIES.LONGITUDE_CENTER).as(LONGITUDE),
+					LOCATIONS.LATITUDE.isNotNull().and(LOCATIONS.LONGITUDE.isNotNull()).as(IS_PRECISE),
 					LOCATIONS.ELEVATION.as(ELEVATION),
 					COUNTRIES.COUNTRY_NAME.as(COUNTRY_NAME),
 					COUNTRIES.COUNTRY_CODE2.as(COUNTRY_CODE),
