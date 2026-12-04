@@ -22,7 +22,7 @@ import java.util.List;
 @Path("marker/table")
 @Secured
 @PermitAll
-public class MarkerTableRespource extends MarkerBaseResource
+public class MarkerTableResource extends MarkerBaseResource
 {
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
@@ -38,7 +38,7 @@ public class MarkerTableRespource extends MarkerBaseResource
 			SelectJoinStep<?> from = getMarkerQuery(context, null);
 
 			// Filter here!
-			from.where(getConditions(filters));
+			from.having(getConditions(filters));
 
 			List<ViewTableMarkers> result = setPaginationAndOrderBy(from)
 					.fetch()
@@ -66,7 +66,7 @@ public class MarkerTableRespource extends MarkerBaseResource
 			SelectJoinStep<?> from = getMarkerIdQuery(context, null);
 
 			// Filter here!
-			from.where(getConditions(filters));
+			from.having(getConditions(filters));
 
 			List<Integer> result = setPaginationAndOrderBy(from)
 					.fetch()
@@ -91,7 +91,7 @@ public class MarkerTableRespource extends MarkerBaseResource
 			SelectJoinStep<?> from = getMarkerQuery(context, null);
 
 			// Filter here!
-			from.where(getConditions(filters));
+			from.having(getConditions(filters));
 
 			File result = ResourceUtils.exportToZip(from.fetch(), "marker-table-");
 
