@@ -179,7 +179,7 @@ public class DatasetTableResource extends BaseDatasetTableResource
 	public PaginatedResult<List<Integer>> postDatasetTableIds(PaginatedRequest request)
 			throws SQLException
 	{
-		return runQuery(request);
+		return runIdQuery(request);
 	}
 
 	@POST

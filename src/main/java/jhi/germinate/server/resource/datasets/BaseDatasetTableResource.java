@@ -19,7 +19,8 @@ import static jhi.germinate.server.database.codegen.tables.ViewTableDatasets.VIE
 
 public class BaseDatasetTableResource extends ExportResource implements IFilteredResource
 {
-	public SelectJoinStep<ViewTableDatasetsRecord> getQuery(DSLContext context, AdjustQuery optionalAdjuster) {
+	public SelectJoinStep<ViewTableDatasetsRecord> getQuery(DSLContext context, AdjustQuery optionalAdjuster)
+	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
 
 		SelectSelectStep<?> select = context.select();
@@ -158,7 +159,7 @@ public class BaseDatasetTableResource extends ExportResource implements IFiltere
 		}
 	}
 
-	protected PaginatedResult<List<Integer>> runQuery(PaginatedRequest request)
+	protected PaginatedResult<List<Integer>> runIdQuery(PaginatedRequest request, DatasetTableResource.AdjustQuery optionalAdjuster)
 			throws SQLException
 	{
 		AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
@@ -176,6 +177,9 @@ public class BaseDatasetTableResource extends ExportResource implements IFiltere
 			if (!userDetails.isAtLeast(UserType.ADMIN))
 				from.where(VIEW_TABLE_DATASETS.DATASET_ID.in(AuthorizationFilter.getDatasetIds(req, userDetails, null, false)));
 
+			if (optionalAdjuster != null)
+				optionalAdjuster.adjustQuery(from);
+
 			// Filter here!
 			from.where(getConditions(filters, true));
 
@@ -185,6 +189,12 @@ public class BaseDatasetTableResource extends ExportResource implements IFiltere
 
 			return new PaginatedResult<>(result, result.size());
 		}
+	}
+
+	protected PaginatedResult<List<Integer>> runIdQuery(PaginatedRequest request)
+			throws SQLException
+	{
+		return runIdQuery(request, null);
 	}
 
 	public interface AdjustQuery
