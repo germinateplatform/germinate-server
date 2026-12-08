@@ -41,36 +41,51 @@ public class PhenotypeMatrixBuilder
 	private Map<Integer, ViewTableTraits>         variables;
 	private Map<Integer, ViewTableTrialGermplasm> germplasm;
 	private AggregationMethod                     aggregationMethod = AggregationMethod.MEDIAN;
+	private boolean                               collapse          = false;
 
 	/**
-	 * Uniquely identifies a single plot instance. Rows are only ever merged within the same key.
+	 * Metadata key representing a row in the output matrix.
 	 */
 	public record PlotKey(int germplasmId, String block, String rep, String treatment, Short trialRow,
-	                      Short trialColumn, Integer locationId, Double latitude, Double longitude, Integer year)
+						  Short trialColumn, Integer locationId, Double latitude, Double longitude, Integer year)
 	{
-		@Override
-		public boolean equals(Object o) {
-			if (this == o) return true;
-			if (!(o instanceof PlotKey that)) return false;
-			return germplasmId == that.germplasmId &&
-					Objects.equals(block, that.block) &&
-					Objects.equals(rep, that.rep) &&
-					Objects.equals(treatment, that.treatment) &&
-					Objects.equals(trialRow, that.trialRow) &&
-					Objects.equals(trialColumn, that.trialColumn) &&
-					Objects.equals(locationId, that.locationId) &&
-					Objects.equals(year, that.year);
-		}
+	}
 
-		@Override
-		public int hashCode() {
-			return Objects.hash(
+	/**
+	 * Internal grouping key that prevents non-transitive Map.equals/hashCode collisions
+	 * when merging within vs. across datasets or collapsing plot-level fields.
+	 */
+	private record GroupKey(int germplasmId, Integer datasetId, String block, String rep, String treatment,
+							Short trialRow, Short trialColumn, Integer locationId, Integer year)
+	{
+		static GroupKey from(Record r, Field<Integer> yearField, boolean collapse, boolean crossTrial)
+		{
+			int germplasmId = r.get(TRIALSETUP.GERMINATEBASE_ID);
+			Integer datasetId = r.get(TRIALSETUP.DATASET_ID);
+			Integer locationId = r.get(TRIALSETUP.LOCATION_ID);
+			Integer year = r.get(yearField);
+
+			if (collapse)
+			{
+				return new GroupKey(germplasmId, null, null, null, null, null, null, null, null);
+			}
+
+			String rep = r.get(TRIALSETUP.REP);
+			String treatment = r.get(TREATMENTS.NAME);
+
+			if (crossTrial)
+			{
+				return new GroupKey(germplasmId, null, null, rep, treatment, null, null, locationId, year);
+			}
+
+			return new GroupKey(
 					germplasmId,
-					block,
+					datasetId,
+					r.get(TRIALSETUP.BLOCK),
 					rep,
 					treatment,
-					trialRow,
-					trialColumn,
+					r.get(TRIALSETUP.TRIAL_ROW),
+					r.get(TRIALSETUP.TRIAL_COLUMN),
 					locationId,
 					year
 			);
@@ -78,7 +93,7 @@ public class PhenotypeMatrixBuilder
 	}
 
 	/**
-	 * One raw (variable, value, date) triple read from phenotypedata for a given plot.
+	 * One raw (variable, value, date, dataset) tuple read from phenotypedata.
 	 */
 	private record DataPoint(int variableId, String value, Timestamp recordingDate, int datasetId)
 	{
@@ -88,8 +103,8 @@ public class PhenotypeMatrixBuilder
 	 * Final pivoted result.
 	 */
 	public record PhenotypeMatrix(List<PlotKey> plotKeys,
-	                              Map<PlotKey, Map<Integer, String>> cells,
-	                              Map<PlotKey, Set<Integer>> datasetIds)
+								  Map<PlotKey, Map<Integer, String>> cells,
+								  Map<PlotKey, Set<Integer>> datasetIds)
 	{
 	}
 
@@ -104,20 +119,45 @@ public class PhenotypeMatrixBuilder
 		this.aggregationMethod = aggregationMethod;
 	}
 
+	public PhenotypeMatrixBuilder(AggregationMethod aggregationMethod, boolean collapse)
+	{
+		this(aggregationMethod);
+		this.collapse = collapse;
+	}
+
+	public void setCollapse(boolean collapse)
+	{
+		this.collapse = collapse;
+	}
+
+	public boolean isCollapse()
+	{
+		return collapse;
+	}
+
 	/**
 	 * @param dsl     jOOQ context
 	 * @param request the export request
 	 */
 	public PhenotypeMatrix buildMatrix(DSLContext dsl, TrialsExportDatasetRequest request)
 	{
+		return buildMatrix(dsl, request, this.collapse);
+	}
+
+	public PhenotypeMatrix buildMatrix(DSLContext dsl, TrialsExportDatasetRequest request, boolean collapse)
+	{
+		this.collapse = collapse;
+
 		// Get requested items
 		variables = getVariables(dsl, request.getTraitIds());
 		germplasm = getGermplasm(dsl, request.getGermplasmIds(), request.getGermplasmGroupIds(), request.getDatasetIds());
 
-		Set<Integer> numericVariableIds = variables.keySet().stream().filter(variableId -> variables.get(variableId).getScaleDatatype() == ViewTableTraitsScaleDatatype.numeric).collect(Collectors.toSet());
+		Set<Integer> numericVariableIds = variables.keySet().stream()
+												   .filter(variableId -> variables.get(variableId).getScaleDatatype() == ViewTableTraitsScaleDatatype.numeric)
+												   .collect(Collectors.toSet());
 
 		// Get the actual data
-		Map<PlotKey, List<DataPoint>> byPlot = fetchRawData(dsl, request.getDatasetIds(), variables.keySet(), germplasm.keySet());
+		Map<PlotKey, List<DataPoint>> byPlot = fetchRawData(dsl, request.getDatasetIds(), variables.keySet(), germplasm.keySet(), collapse);
 
 		List<PlotKey> plotKeys = new ArrayList<>(byPlot.keySet());
 		Map<PlotKey, Map<Integer, String>> cells = new LinkedHashMap<>();
@@ -126,7 +166,7 @@ public class PhenotypeMatrixBuilder
 		for (Map.Entry<PlotKey, List<DataPoint>> entry : byPlot.entrySet())
 		{
 			Map<Integer, List<DataPoint>> byVariable = entry.getValue().stream()
-			                                             .collect(Collectors.groupingBy(DataPoint::variableId, LinkedHashMap::new, Collectors.toList()));
+															.collect(Collectors.groupingBy(DataPoint::variableId, LinkedHashMap::new, Collectors.toList()));
 
 			Map<Integer, String> variableValues = new LinkedHashMap<>();
 			for (Map.Entry<Integer, List<DataPoint>> variableEntry : byVariable.entrySet())
@@ -144,8 +184,8 @@ public class PhenotypeMatrixBuilder
 			cells.put(entry.getKey(), variableValues);
 
 			Set<Integer> dsIds = entry.getValue().stream()
-			                          .map(DataPoint::datasetId)
-			                          .collect(Collectors.toCollection(LinkedHashSet::new));
+									  .map(DataPoint::datasetId)
+									  .collect(Collectors.toCollection(LinkedHashSet::new));
 			datasetIdsByPlot.put(entry.getKey(), dsIds);
 		}
 
@@ -158,9 +198,9 @@ public class PhenotypeMatrixBuilder
 	private Map<Integer, ViewTableTraits> getVariables(DSLContext dsl, Integer[] variableIds)
 	{
 		return dsl.select()
-		          .from(VIEW_TABLE_TRAITS)
-		          .where(VIEW_TABLE_TRAITS.VARIABLE_ID.in(variableIds))
-		          .fetchMap(VIEW_TABLE_TRAITS.VARIABLE_ID, ViewTableTraits.class);
+				  .from(VIEW_TABLE_TRAITS)
+				  .where(VIEW_TABLE_TRAITS.VARIABLE_ID.in(variableIds))
+				  .fetchMap(VIEW_TABLE_TRAITS.VARIABLE_ID, ViewTableTraits.class);
 	}
 
 	private Map<Integer, ViewTableTrialGermplasm> getGermplasm(DSLContext dsl, Integer[] germplasmIds, Integer[] germplasmGroupIds, Integer[] datasetIds)
@@ -190,23 +230,23 @@ public class PhenotypeMatrixBuilder
 		if (hasGroupIds != null)
 		{
 			fields.add(DSL.select(DSL.jsonArrayAgg(GROUPS.ID))
-			              .from(GROUPMEMBERS)
-			              .leftJoin(GROUPS).on(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID))
-			              .where(GROUPS.ID.in(germplasmGroupIds))
-			              .and(GROUPMEMBERS.FOREIGN_ID.eq(GERMINATEBASE.ID))
-			              .asField("groupIds"));
+						  .from(GROUPMEMBERS)
+						  .leftJoin(GROUPS).on(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID))
+						  .where(GROUPS.ID.in(germplasmGroupIds))
+						  .and(GROUPMEMBERS.FOREIGN_ID.eq(GERMINATEBASE.ID))
+						  .asField("groupIds"));
 		}
 
 		SelectOnConditionStep<?> gStep = dsl.select(fields)
-		                                    .from(GERMINATEBASE)
-		                                    .leftJoin(g).on(g.ID.eq(GERMINATEBASE.ENTITYPARENT_ID))
-		                                    .leftJoin(TAXONOMIES).on(TAXONOMIES.ID.eq(GERMINATEBASE.TAXONOMY_ID))
-		                                    .leftJoin(MCPD).on(MCPD.GERMINATEBASE_ID.eq(GERMINATEBASE.ID));
+											.from(GERMINATEBASE)
+											.leftJoin(g).on(g.ID.eq(GERMINATEBASE.ENTITYPARENT_ID))
+											.leftJoin(TAXONOMIES).on(TAXONOMIES.ID.eq(GERMINATEBASE.TAXONOMY_ID))
+											.leftJoin(MCPD).on(MCPD.GERMINATEBASE_ID.eq(GERMINATEBASE.ID));
 
 		// Join more tables if groups are requested
 		if (hasGroupIds != null)
 			gStep.leftJoin(GROUPMEMBERS).on(GROUPMEMBERS.FOREIGN_ID.eq(GERMINATEBASE.ID))
-			     .leftJoin(GROUPS).on(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID).and(GROUPS.GROUPTYPE_ID.eq(3)));
+				 .leftJoin(GROUPS).on(GROUPS.ID.eq(GROUPMEMBERS.GROUP_ID).and(GROUPS.GROUPTYPE_ID.eq(3)));
 
 		// The overall condition, by default only limiting to the germplasm that has phenotypic data in those datasets
 		Condition condition = DSL.exists(DSL.selectOne().from(PHENOTYPEDATA).leftJoin(TRIALSETUP).on(TRIALSETUP.ID.eq(PHENOTYPEDATA.TRIALSETUP_ID)).where(TRIALSETUP.GERMINATEBASE_ID.eq(GERMINATEBASE.ID)).and(TRIALSETUP.DATASET_ID.in(datasetIds)).limit(1));
@@ -221,7 +261,7 @@ public class PhenotypeMatrixBuilder
 
 		// Run the query and store germplasm mapping
 		gStep.where(condition)
-		     .forEach(gp -> {
+			 .forEach(gp -> {
 				 ViewTableTrialGermplasm vgp = gp.into(ViewTableTrialGermplasm.class);
 				 germplasm.put(vgp.getGermplasmId(), vgp);
 			 });
@@ -230,9 +270,11 @@ public class PhenotypeMatrixBuilder
 	}
 
 	/**
-	 * Pulls the raw long-format rows and groups them by plot (the fields that define a "merge into one row" group).
+	 * Pulls raw rows and groups them:
+	 * - If collapse is true: groups by (germplasmId, locationId, year), ignoring rep, block, treatment, row, column.
+	 * - Otherwise: groups by full plot within the same datasetId, or by (germplasmId, rep, treatment, locationId, year) across different datasetIds.
 	 */
-	private Map<PlotKey, List<DataPoint>> fetchRawData(DSLContext context, Integer[] datasetIds, Collection<Integer> variableIds, Collection<Integer> germplasmIds)
+	private Map<PlotKey, List<DataPoint>> fetchRawData(DSLContext context, Integer[] datasetIds, Collection<Integer> variableIds, Collection<Integer> germplasmIds, boolean collapse)
 	{
 		Field<Integer> year = DSL.year(PHENOTYPEDATA.RECORDING_DATE).as("year");
 
@@ -251,29 +293,42 @@ public class PhenotypeMatrixBuilder
 									   TREATMENTS.NAME,
 									   year,
 									   PHENOTYPEDATA.RECORDING_DATE)
-		                       .from(PHENOTYPEDATA)
-		                       .leftJoin(TRIALSETUP).on(PHENOTYPEDATA.TRIALSETUP_ID.eq(TRIALSETUP.ID))
-		                       .leftJoin(TREATMENTS).on(TREATMENTS.ID.eq(TRIALSETUP.TREATMENT_ID))
-		                       .where(CollectionUtils.isEmpty(variableIds) ? DSL.trueCondition() : PHENOTYPEDATA.VARIABLE_ID.in(variableIds))
-		                       .and(CollectionUtils.isEmpty(germplasmIds) ? DSL.trueCondition() : TRIALSETUP.GERMINATEBASE_ID.in(germplasmIds))
-		                       .and(TRIALSETUP.DATASET_ID.in(datasetIds))
-		                       .fetch();
+							   .from(PHENOTYPEDATA)
+							   .leftJoin(TRIALSETUP).on(PHENOTYPEDATA.TRIALSETUP_ID.eq(TRIALSETUP.ID))
+							   .leftJoin(TREATMENTS).on(TREATMENTS.ID.eq(TRIALSETUP.TREATMENT_ID))
+							   .where(CollectionUtils.isEmpty(variableIds) ? DSL.trueCondition() : PHENOTYPEDATA.VARIABLE_ID.in(variableIds))
+							   .and(CollectionUtils.isEmpty(germplasmIds) ? DSL.trueCondition() : TRIALSETUP.GERMINATEBASE_ID.in(germplasmIds))
+							   .and(TRIALSETUP.DATASET_ID.in(datasetIds))
+							   .fetch();
 
-		Map<PlotKey, List<DataPoint>> byPlot = new LinkedHashMap<>();
+		// First pass: check if multiple distinct datasetIds exist in the result set
+		Set<Integer> distinctDatasets = new LinkedHashSet<>();
+		for (Record r : raw)
+		{
+			Integer dsId = r.get(TRIALSETUP.DATASET_ID);
+			if (dsId != null)
+				distinctDatasets.add(dsId);
+		}
+		boolean crossTrial = distinctDatasets.size() > 1;
+
+		Map<GroupKey, PlotKey> repKeys = new LinkedHashMap<>();
+		Map<GroupKey, List<DataPoint>> grouped = new LinkedHashMap<>();
 
 		for (Record r : raw)
 		{
-			PlotKey key = new PlotKey(
+			GroupKey groupKey = GroupKey.from(r, year, collapse, crossTrial);
+
+			repKeys.putIfAbsent(groupKey, new PlotKey(
 					r.get(TRIALSETUP.GERMINATEBASE_ID),
-					r.get(TRIALSETUP.BLOCK),
-					r.get(TRIALSETUP.REP),
-					r.get(TREATMENTS.NAME),
-					r.get(TRIALSETUP.TRIAL_ROW),
-					r.get(TRIALSETUP.TRIAL_COLUMN),
-					r.get(TRIALSETUP.LOCATION_ID),
-					r.get(TRIALSETUP.LATITUDE, Double.class),
-					r.get(TRIALSETUP.LONGITUDE, Double.class),
-					r.get(year));
+					collapse ? null : r.get(TRIALSETUP.BLOCK),
+					collapse ? null : r.get(TRIALSETUP.REP),
+					collapse ? null : r.get(TREATMENTS.NAME),
+					collapse ? null : r.get(TRIALSETUP.TRIAL_ROW),
+					collapse ? null : r.get(TRIALSETUP.TRIAL_COLUMN),
+					collapse ? null : r.get(TRIALSETUP.LOCATION_ID),
+					collapse ? null : r.get(TRIALSETUP.LATITUDE, Double.class),
+					collapse ? null : r.get(TRIALSETUP.LONGITUDE, Double.class),
+					collapse ? null : r.get(year)));
 
 			DataPoint dp = new DataPoint(
 					r.get(PHENOTYPEDATA.VARIABLE_ID),
@@ -281,7 +336,13 @@ public class PhenotypeMatrixBuilder
 					r.get(PHENOTYPEDATA.RECORDING_DATE),
 					r.get(TRIALSETUP.DATASET_ID));
 
-			byPlot.computeIfAbsent(key, k -> new ArrayList<>()).add(dp);
+			grouped.computeIfAbsent(groupKey, k -> new ArrayList<>()).add(dp);
+		}
+
+		Map<PlotKey, List<DataPoint>> byPlot = new LinkedHashMap<>();
+		for (Map.Entry<GroupKey, List<DataPoint>> entry : grouped.entrySet())
+		{
+			byPlot.put(repKeys.get(entry.getKey()), entry.getValue());
 		}
 
 		return byPlot;
@@ -345,8 +406,8 @@ public class PhenotypeMatrixBuilder
 	private String aggregateNonNumeric(List<DataPoint> points)
 	{
 		List<DataPoint> nonNull = points.stream()
-		                                .filter(p -> p.value() != null)
-		                                .toList();
+										.filter(p -> p.value() != null)
+										.toList();
 
 		if (nonNull.isEmpty())
 			return null;
@@ -356,15 +417,15 @@ public class PhenotypeMatrixBuilder
 		if (anyDated)
 		{
 			Timestamp maxDate = nonNull.stream()
-			                           .map(DataPoint::recordingDate)
-			                           .filter(Objects::nonNull)
-			                           .max(Comparator.naturalOrder())
-			                           .orElseThrow();
+									   .map(DataPoint::recordingDate)
+									   .filter(Objects::nonNull)
+									   .max(Comparator.naturalOrder())
+									   .orElseThrow();
 
 			List<String> atMaxDate = nonNull.stream()
-			                                .filter(p -> maxDate.equals(p.recordingDate()))
-			                                .map(DataPoint::value)
-			                                .collect(Collectors.toList());
+											.filter(p -> maxDate.equals(p.recordingDate()))
+											.map(DataPoint::value)
+											.collect(Collectors.toList());
 
 			return majority(atMaxDate);
 		}
@@ -378,14 +439,14 @@ public class PhenotypeMatrixBuilder
 			return values.getFirst();
 
 		Map<String, Long> counts = values.stream()
-		                                 .collect(Collectors.groupingBy(v -> v, LinkedHashMap::new, Collectors.counting()));
+										 .collect(Collectors.groupingBy(v -> v, LinkedHashMap::new, Collectors.counting()));
 
 		long maxCount = Collections.max(counts.values());
 
 		List<String> winners = counts.entrySet().stream()
-		                             .filter(e -> e.getValue() == maxCount)
-		                             .map(Map.Entry::getKey)
-		                             .toList();
+									 .filter(e -> e.getValue() == maxCount)
+									 .map(Map.Entry::getKey)
+									 .toList();
 
 		return winners.size() == 1 ? winners.getFirst() : values.getLast();
 	}
@@ -402,7 +463,6 @@ public class PhenotypeMatrixBuilder
 	public void writeTsv(PhenotypeMatrix matrix, Writer bw)
 			throws IOException
 	{
-		// TODO add more germplasm fields/columns
 		List<String> header = new ArrayList<>(List.of(
 				"name",
 				"dbId",
@@ -438,7 +498,7 @@ public class PhenotypeMatrixBuilder
 		{
 			String datasetIds = gson.toJson(matrix.datasetIds().get(key).toArray(Integer[]::new));
 
-			ViewTableTrialGermplasm gs = germplasm.get(key.germplasmId);
+			ViewTableTrialGermplasm gs = germplasm.get(key.germplasmId());
 			String groupIds = "";
 			if (!CollectionUtils.isEmpty(gs.getGroupIds()))
 				groupIds = gson.toJson(gs.getGroupIds());
@@ -502,7 +562,7 @@ public class PhenotypeMatrixBuilder
 		return value.replace('\t', ' ').replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ');
 	}
 
-	public static enum AggregationMethod
+	public enum AggregationMethod
 	{
 		MEAN,
 		MEDIAN

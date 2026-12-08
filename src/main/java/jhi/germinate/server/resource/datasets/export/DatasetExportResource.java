@@ -251,7 +251,7 @@ public class DatasetExportResource extends ContextResource
 	@Path("/trial")
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces({MediaType.TEXT_PLAIN, "application/zip"})
-	public StreamingOutput postDatasetExportTrial(TrialsExportDatasetRequest request, @QueryParam("format") String formatString, @Context HttpServletResponse response)
+	public StreamingOutput postDatasetExportTrial(TrialsExportDatasetRequest request, @QueryParam("format") String formatString, @QueryParam("collapse") @DefaultValue("false") boolean collapse, @Context HttpServletResponse response)
 			throws StatusException, SQLException
 	{
 		if (request == null)
@@ -283,14 +283,14 @@ public class DatasetExportResource extends ContextResource
 			switch (format)
 			{
 				case isatab:
-					file = exportIsaTab(userDetails, request, context, datasetIds);
+					file = exportIsaTab(userDetails, request, context, datasetIds, collapse);
 					mediaType = "application/zip";
 					break;
 				case tab:
 				default:
 					try
 					{
-						file = exportTabFast("trials-" + CollectionUtils.join(datasetIds, "-") + "-" + DateTimeUtils.getFormattedDateTime(new Date()), request, context, datasetIds);
+						file = exportTabFast("trials-" + CollectionUtils.join(datasetIds, "-") + "-" + DateTimeUtils.getFormattedDateTime(new Date()), request, context, datasetIds, collapse);
 //						file = exportTab("trials-" + CollectionUtils.join(datasetIds, "-") + "-" + DateTimeUtils.getFormattedDateTime(new Date()), request, context, datasetIds);
 						mediaType = MediaType.TEXT_PLAIN;
 					}
@@ -335,7 +335,7 @@ public class DatasetExportResource extends ContextResource
 	}
 
 
-	private File exportIsaTab(AuthenticationFilter.UserDetails userDetails, TrialsExportDatasetRequest request, DSLContext context, List<Integer> datasetIds)
+	private File exportIsaTab(AuthenticationFilter.UserDetails userDetails, TrialsExportDatasetRequest request, DSLContext context, List<Integer> datasetIds, boolean collapse)
 			throws IOException, SQLException, StatusException
 	{
 		File zipFile = ResourceUtils.createTempFile(null, "trials-" + CollectionUtils.join(datasetIds, "-") + "-" + DateTimeUtils.getFormattedDateTime(new Date()), ".zip", false);
@@ -356,7 +356,7 @@ public class DatasetExportResource extends ContextResource
 				study.setTitle(dataset.getDatasetName());
 				study.setDescription(dataset.getDatasetDescription());
 				study.setPublicReleaseDate(dataset.getCreatedOn());
-				File datasetFile = exportTabFast("s_" + dsId + DateTimeUtils.getFormattedDateTime(new Date()), request, context, Collections.singletonList(dsId));
+				File datasetFile = exportTabFast("s_" + dsId + DateTimeUtils.getFormattedDateTime(new Date()), request, context, Collections.singletonList(dsId), collapse);
 				study.setFileName(datasetFile.getName());
 				resultFiles.add(datasetFile);
 				inv.addStudy(study);
@@ -384,7 +384,7 @@ public class DatasetExportResource extends ContextResource
 		return zipFile;
 	}
 
-	private File exportTabFast(String filename, TrialsExportDatasetRequest request, DSLContext context, List<Integer> datasetIds)
+	private File exportTabFast(String filename, TrialsExportDatasetRequest request, DSLContext context, List<Integer> datasetIds, boolean collapse)
 			throws IOException, StatusException
 	{
 		File file = ResourceUtils.createTempFile(filename, ".txt");
@@ -396,7 +396,7 @@ public class DatasetExportResource extends ContextResource
 
 			bw.write("#input=PHENOTYPE");
 			bw.write(System.lineSeparator());
-			PhenotypeMatrixBuilder builder = new PhenotypeMatrixBuilder();
+			PhenotypeMatrixBuilder builder = new PhenotypeMatrixBuilder(PhenotypeMatrixBuilder.AggregationMethod.MEDIAN, collapse);
 			builder.writeTsv(builder.buildMatrix(context, request), bw);
 		}
 		catch (IOException e)
